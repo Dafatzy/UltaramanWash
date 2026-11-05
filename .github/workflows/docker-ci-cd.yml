@@ -1,0 +1,94 @@
+name: UltramanWash CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: PHP Lint and Docker Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v6
+
+      - name: Check PHP syntax using PHP 8.2
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}/app:/app" \
+            -w /app \
+            php:8.2-cli \
+            sh -lc 'set -eu; find . -type f -name "*.php" -print0 | xargs -0 -r -n1 php -l'
+
+      - name: Build and start application stack for smoke test
+        run: docker compose up -d --build
+
+      - name: Wait for UltramanWash web page
+        run: |
+          for attempt in $(seq 1 30); do
+            http_code="$(curl -sS -o /tmp/ultramanwash-login.html -w '%{http_code}' http://127.0.0.1:8080/login.php || true)"
+            if [ "$http_code" = "200" ]; then
+              echo "UltramanWash login page returned HTTP 200."
+              exit 0
+            fi
+            echo "Waiting for web application (attempt ${attempt}/30, HTTP ${http_code:-no response})..."
+            sleep 2
+          done
+          echo "Web application did not return HTTP 200. Container status and logs:"
+          docker compose ps
+          docker compose logs --no-color web db
+          exit 1
+
+      - name: Show container status after smoke test
+        if: always()
+        run: docker compose ps
+
+      - name: Stop test stack
+        if: always()
+        run: docker compose down
+
+  build-and-publish:
+    name: Build and Publish Docker Image
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v6
+
+      - name: Generate Docker image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: dafaaditya19/ultramanwash
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,format=short,prefix=sha-
+
+      - name: Login to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Docker image and publish on main branch
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

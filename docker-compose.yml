@@ -1,5 +1,6 @@
 services:
   web:
+    image: dafaaditya19/ultramanwash:latest
     build: .
     container_name: ultramanwash-web
     ports:
