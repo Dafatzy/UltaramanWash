@@ -1,3 +1,4 @@
+
 name: Deploy UltramanWash to Minikube
 
 on:
@@ -14,30 +15,38 @@ permissions:
 
 jobs:
   deploy:
-    # Memerlukan GitHub Actions self-hosted runner di Windows yang sama
-    # dengan Minikube, dan kubectl context Minikube sudah aktif pada runner.
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Windows, X64]
+
     steps:
       - name: Verify Kubernetes context
-        shell: powershell
+        shell: cmd
         run: |
           kubectl config current-context
+          if errorlevel 1 exit /b 1
+
           kubectl get nodes
+          if errorlevel 1 exit /b 1
+
           kubectl get deployment ultramanwash-web -n ultramanwash
+          if errorlevel 1 exit /b 1
 
       - name: Update UltramanWash image
-        shell: powershell
+        shell: cmd
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
-          $image = "dafaaditya19/ultramanwash:$env:IMAGE_TAG"
-          kubectl set image deployment/ultramanwash-web web=$image -n ultramanwash
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          set "IMAGE=dafaaditya19/ultramanwash:%IMAGE_TAG%"
+
+          echo Deploying image: %IMAGE%
+
+          kubectl set image deployment/ultramanwash-web web=%IMAGE% -n ultramanwash
+          if errorlevel 1 exit /b 1
 
       - name: Wait for rollout
-        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
+        shell: cmd
         run: |
           kubectl rollout status deployment/ultramanwash-web -n ultramanwash --timeout=180s
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if errorlevel 1 exit /b 1
+
           kubectl get pods -n ultramanwash -o wide
