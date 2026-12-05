@@ -1,4 +1,15 @@
 /.idea/
 /.vscode/
+
+# Log
 *.log
+
+# Environment dan kredensial
 .env
+.env.*
+
+# Backup database
+/backups/
+*.sql.gz
+*.dump
+*.bak

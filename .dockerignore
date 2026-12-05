@@ -1,0 +1,23 @@
+# Git dan konfigurasi editor
+.git/
+.github/
+.vscode/
+.idea/
+
+# Backup dan data lokal
+backups/
+*.sql.gz
+*.dump
+*.bak
+
+# File rahasia
+.env
+.env.*
+
+# Log
+*.log
+
+# File deployment dan dokumentasi
+k8s/
+monitoring/
+scripts/
