@@ -1,0 +1,43 @@
+name: Deploy UltramanWash to Minikube
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Tag image Docker Hub yang akan di-deploy'
+        required: true
+        default: 'latest'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Memerlukan GitHub Actions self-hosted runner di Windows yang sama
+    # dengan Minikube, dan kubectl context Minikube sudah aktif pada runner.
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, X64]
+    steps:
+      - name: Verify Kubernetes context
+        shell: powershell
+        run: |
+          kubectl config current-context
+          kubectl get nodes
+          kubectl get deployment ultramanwash-web -n ultramanwash
+
+      - name: Update UltramanWash image
+        shell: powershell
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          $image = "dafaaditya19/ultramanwash:$env:IMAGE_TAG"
+          kubectl set image deployment/ultramanwash-web web=$image -n ultramanwash
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Wait for rollout
+        shell: powershell
+        run: |
+          kubectl rollout status deployment/ultramanwash-web -n ultramanwash --timeout=180s
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          kubectl get pods -n ultramanwash -o wide
